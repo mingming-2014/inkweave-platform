@@ -1,0 +1,9 @@
+# 本机运行数据与缓存（不进仓库 / 不进分享包）
+output/
+.verify/
+.workbuddy/
+.env
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/

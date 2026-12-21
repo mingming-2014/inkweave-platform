@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InkWeave 合笔 · 多模型协同写作工作台</title>
+<style>
+:root{
+  --bg:#f3f4f8; --panel:#ffffff; --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --line:#e4e7ee;
+  --brand:#4338ca; --brand-2:#6366f1; --brand-soft:#eef2ff; --ok:#15803d; --ok-bg:#dcfce7;
+  --warn:#b45309; --warn-bg:#fef3c7; --bad:#b91c1c; --bad-bg:#fee2e2; --gray-bg:#f1f5f9;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.05), 0 8px 24px rgba(15,23,42,.04);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--ink); font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased}
+a{color:var(--brand); text-decoration:none} a:hover{text-decoration:underline}
+button{font:inherit} input,select,textarea{font:inherit; color:var(--ink)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.small{font-size:12.5px} .muted{color:var(--muted)} .grow{flex:1} .nowrap{white-space:nowrap}
+.hidden{display:none !important}
+
+/* ---------- 外壳 ---------- */
+.shell{display:flex; min-height:100vh}
+.sidebar{width:236px; flex:0 0 236px; background:#111827; color:#cbd5e1; display:flex; flex-direction:column;
+  position:sticky; top:0; height:100vh; padding:18px 14px}
+.brand{display:flex; gap:10px; align-items:center; padding:4px 6px 16px}
+.logo{width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,#6366f1,#a855f7);
+  display:grid; place-items:center; color:#fff; font-weight:700; font-size:17px; letter-spacing:.5px}
+.brand b{color:#fff; font-size:15px; display:block; line-height:1.3}
+.brand span{font-size:11.5px; color:#94a3b8}
+.nav{display:flex; flex-direction:column; gap:2px; margin-top:10px}
+.nav-label{font-size:11px; color:#64748b; padding:12px 10px 4px; letter-spacing:.08em}
+.nav a{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; color:#cbd5e1; cursor:pointer; font-size:13.5px}
+.nav a:hover{background:rgba(255,255,255,.06); text-decoration:none; color:#fff}
+.nav a.active{background:rgba(99,102,241,.22); color:#fff}
+.nav a svg{width:16px; height:16px; flex:0 0 16px; opacity:.85}
+.nav a .cnt{margin-left:auto; font-size:11px; background:rgba(255,255,255,.1); padding:0 6px; border-radius:99px}
+.nav a .cnt.warn{background:#f59e0b; color:#1f2937; font-weight:600}
+.side-foot{margin-top:auto; padding:10px 8px 2px; font-size:11.5px; color:#64748b; border-top:1px solid rgba(255,255,255,.07)}
+.main{flex:1; min-width:0; display:flex; flex-direction:column}
+.topbar{height:56px; display:flex; align-items:center; gap:12px; padding:0 28px; background:rgba(243,244,248,.85);
+  backdrop-filter:blur(8px); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20}
+.crumb{font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.crumb b{color:var(--ink); font-weight:600}
+.view{padding:26px 28px 56px; max-width:1200px; width:100%; margin:0 auto}
+
+/* ---------- 基础组件 ---------- */
+.card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow)}
+.card + .card{margin-top:16px}
+.card h2{margin:0 0 4px; font-size:16px} .card h3{margin:0 0 10px; font-size:14.5px}
+.card-sub{color:var(--muted); font-size:12.5px; margin-bottom:14px}
+.grid{display:grid; gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1020px){.g4{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:1fr} .g2{grid-template-columns:1fr}}
+@media(max-width:760px){.sidebar{display:none} .view{padding:16px}}
+.btn{display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9px;
+  border:1px solid var(--line); background:#fff; color:var(--ink-2); cursor:pointer; font-weight:500; font-size:13.5px; white-space:nowrap}
+.btn:hover{border-color:#c7cddb; background:#fafbff; text-decoration:none}
+.btn.primary{background:var(--brand); border-color:var(--brand); color:#fff}
+.btn.primary:hover{background:#3730a3}
+.btn.ghost{background:transparent} .btn.sm{padding:5px 10px; font-size:12.5px; border-radius:7px}
+.btn.danger{color:var(--bad); border-color:#fecaca} .btn.danger:hover{background:#fef2f2}
+.btn[disabled]{opacity:.5; cursor:not-allowed}
+.badge{display:inline-flex; align-items:center; padding:1px 8px; border-radius:99px; font-size:11.5px; background:var(--gray-bg); color:#475569; font-weight:500; white-space:nowrap}
+.badge.green{background:var(--ok-bg); color:var(--ok)} .badge.amber{background:var(--warn-bg); color:var(--warn)}
+.badge.red{background:var(--bad-bg); color:var(--bad)} .badge.indigo{background:var(--brand-soft); color:var(--brand)}
+.field{display:flex; flex-direction:column; gap:5px}
+.field label{font-size:12.5px; color:var(--ink-2); font-weight:500}
+.field .hint{font-size:12px; color:var(--muted)}
+.input,select.input,textarea.input{width:100%; padding:8px 10px; border:1px solid #d5dae5; border-radius:9px; background:#fff; outline:none}
+.input:focus{border-color:var(--brand-2); box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+textarea.input{resize:vertical; min-height:84px; line-height:1.6}
+.row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+table.tbl{width:100%; border-collapse:collapse; font-size:13px}
+table.tbl th{text-align:left; font-weight:600; color:var(--muted); font-size:12px; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap}
+table.tbl td{padding:9px 10px; border-bottom:1px solid #eef0f5; vertical-align:top}
+table.tbl tr:last-child td{border-bottom:none}
+.tabs{display:flex; gap:4px; border-bottom:1px solid var(--line); margin:18px 0 18px; overflow-x:auto}
+.tabs a{padding:9px 14px; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; white-space:nowrap; font-weight:500}
+.tabs a:hover{color:var(--ink); text-decoration:none}
+.tabs a.active{color:var(--brand); border-bottom-color:var(--brand)}
+.note{background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--ink-2)}
+.alert{border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:14px}
+.alert.bad{background:var(--bad-bg); color:#7f1d1d; border:1px solid #fecaca}
+.alert.ok{background:var(--ok-bg); color:#14532d; border:1px solid #bbf7d0}
+.alert.warn{background:var(--warn-bg); color:#78350f; border:1px solid #fde68a}
+.empty{text-align:center; padding:44px 20px; color:var(--muted)}
+.empty b{display:block; color:var(--ink); font-size:15px; margin-bottom:6px}
+
+/* ---------- 首页 ---------- */
+.hero{display:grid; grid-template-columns:1.15fr .85fr; gap:22px; align-items:stretch; margin-bottom:22px}
+@media(max-width:1020px){.hero{grid-template-columns:1fr}}
+.hero-main{background:linear-gradient(135deg,#1e1b4b 0%,#312e81 55%,#4338ca 100%); color:#e0e7ff; border-radius:18px; padding:28px 28px 24px; position:relative; overflow:hidden}
+.hero-main h1{color:#fff; font-size:24px; margin:0 0 8px; line-height:1.35; letter-spacing:-.01em}
+.hero-main p{margin:0 0 18px; color:#c7d2fe; font-size:13.5px; max-width:560px}
+.hero-steps{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.hero-steps div{background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:10px}
+.hero-steps b{display:block; color:#fff; font-size:12.5px} .hero-steps span{font-size:11.5px; color:#c7d2fe}
+.hero-form{background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:var(--shadow)}
+.hero-form h2{margin:0 0 2px; font-size:15.5px}
+.proj-card{display:flex; flex-direction:column; gap:10px; cursor:pointer; transition:.15s}
+.proj-card:hover{transform:translateY(-2px); border-color:#c7d2fe; box-shadow:0 10px 28px rgba(67,56,202,.10); text-decoration:none}
+.proj-card h3{margin:0; font-size:15px; color:var(--ink)}
+.banner{display:flex; align-items:center; gap:10px; background:#eef2ff; border:1px solid #c7d2fe; color:#3730a3; border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:13px}
+
+/* ---------- 项目 ---------- */
+.ph{display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; margin-bottom:14px}
+.ph h1{margin:0 0 4px; font-size:21px; letter-spacing:-.01em; line-height:1.35}
+.ph .meta{font-size:12.5px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.stat{background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px}
+.stat .k{font-size:12px; color:var(--muted)} .stat .v{font-size:21px; font-weight:700; margin-top:2px; letter-spacing:-.01em}
+.stat .s{font-size:12px; color:var(--muted); margin-top:2px}
+.run-card{border-color:#c7d2fe; background:#fbfbff}
+.bar{height:7px; border-radius:99px; background:#e0e7ff; overflow:hidden; margin:10px 0}
+.bar > div{height:100%; background:linear-gradient(90deg,#6366f1,#8b5cf6); transition:width .4s; border-radius:99px}
+.log{background:#0b1220; color:#cbd5e1; border-radius:10px; padding:12px 14px; font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px; line-height:1.65; max-height:240px; overflow:auto; white-space:pre-wrap; margin:0}
+.src{border:1px solid var(--line); border-radius:11px; padding:12px 14px; background:#fff}
+.src + .src{margin-top:8px}
+.src-top{display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px}
+.src-title{font-weight:600; font-size:13.5px}
+.src-sum{color:var(--ink-2); margin-top:4px}
+.tl{display:flex; flex-direction:column; gap:0}
+.tl-item{display:grid; grid-template-columns:58px 92px 1fr; gap:10px; padding:8px 4px; border-bottom:1px solid #f0f2f7; font-size:12.5px}
+.tl-item .seq{color:#94a3b8; font-family:ui-monospace,Menlo,monospace}
+.tl-item .from{font-weight:600; color:var(--ink-2)}
+.stages{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px}
+.stage{border:1px solid var(--line); border-radius:11px; padding:10px 12px; background:#fff}
+.stage.done{border-color:#bbf7d0; background:#f0fdf4}
+.stage.cur{border-color:#a5b4fc; background:#eef2ff; box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.stage .code{font-size:11px; color:var(--muted); font-family:ui-monospace,Menlo,monospace}
+.stage b{display:block; font-size:13px; margin-top:1px}
+.prose{max-width:760px; line-height:1.9; font-size:15px; color:#1e293b}
+.prose h1{font-size:23px; margin:0 0 14px; line-height:1.35} .prose h2{font-size:18px; margin:28px 0 10px}
+.prose h3{font-size:15.5px; margin:20px 0 8px}
+.prose p{margin:0 0 14px} .prose blockquote{margin:0 0 14px; padding:6px 14px; border-left:3px solid #c7d2fe; color:#475569; background:#f8fafc}
+.prose ul{margin:0 0 14px; padding-left:22px} .prose .cite{color:var(--brand); font-size:12.5px; font-weight:600; white-space:nowrap}
+.prose code{background:#f1f5f9; padding:1px 5px; border-radius:5px; font-size:13px}
+.kv{display:grid; grid-template-columns:88px 1fr; gap:6px 12px; font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.chip{display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:99px; background:#fff; border:1px solid var(--line); cursor:pointer; font-size:12.5px; color:var(--ink-2)}
+.chip.active{background:var(--brand); border-color:var(--brand); color:#fff}
+.modal-mask{position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:60; display:grid; place-items:center; padding:24px}
+.modal{background:#fff; border-radius:14px; max-width:900px; width:100%; max-height:84vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.modal header{display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line)}
+.modal header b{flex:1; font-size:14px}
+.modal pre{margin:0; padding:16px 18px; overflow:auto; font-size:12.5px; line-height:1.6; white-space:pre-wrap; word-break:break-word; background:#0b1220; color:#cbd5e1}
+.toast{position:fixed; right:22px; bottom:22px; z-index:80; display:flex; flex-direction:column; gap:8px}
+.toast div{background:#111827; color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.25); max-width:360px}
+.toast div.bad{background:#991b1b} .toast div.ok{background:#166534}
+details > summary{cursor:pointer}
+.mode-cards{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+.mode-card{border:1px solid var(--line); border-radius:11px; padding:12px; cursor:pointer; background:#fff}
+.mode-card.on{border-color:var(--brand); background:var(--brand-soft); box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.mode-card b{display:block} .mode-card span{font-size:12px; color:var(--muted)}
+@media(max-width:760px){.mode-cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <div class="topbar" id="topbar"></div>
+    <div class="view" id="view"><div class="empty">加载中…</div></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<div id="modal-root"></div>
+<script>
+/* ==========================================================================
+   InkWeave 合笔 · 前端单页（无框架、无构建）
+   ========================================================================== */
+const S = {boot:null, pid:null, tab:'overview', detail:null, run:null, cursor:0, timer:null, homeTimer:null,
+  srcFilter:'all', srcQuery:'', imports:[], editing:false, importOpen:false, addOpen:false};
+const TABS = [['overview','总览'],['sources','资料库'],['pipeline','流水线'],['review','评审'],['delivery','合规与交付'],['settings','设置']];
+const STAGES = [['S0','需求澄清 Brief'],['S1','三路并行采集'],['S2','灵感策划'],['S3','整理成资料板'],['S4','分类打标与复核'],
+  ['S5','规范与权利裁定'],['S6','大纲与 G2 裁决'],['S7','分节执笔（red 走本地）'],['S8','三审独立评审'],['S9','定点修订与复评'],
+  ['S10','统稿与合规检查'],['S11','G3 与交付'],['S12','复盘与沉淀']];
+const SRC_TYPES = {novel:'小说', film_tv:'影视', forum:'论坛', newspaper:'报纸', magazine:'杂志', local_gazetteer:'地方志',
+  professional_book:'专业书', web:'网络', internal:'内部资料'};
+const RIGHTS = {'public-domain':'公版', 'open-license':'开放许可', 'licensed':'已获授权', 'cite-only':'仅引用', 'inspiration-only':'仅作灵感', 'forbidden':'禁用'};
+const REVIEWER_NAME = {'deepseek-harness':'DeepSeek Harness', 'anythingllm':'AnythingLLM · 本地', 'workbuddy':'WorkBuddy'};
+
+const $ = (sel, root=document) => root.querySelector(sel);
+const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = iso => { if(!iso) return ''; const d = new Date(iso); if(isNaN(d)) return String(iso).slice(0,16);
+  const p = n => String(n).padStart(2,'0'); return `${d.getMonth()+1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const fmtNum = n => (n==null||n==='') ? '—' : Number(n).toLocaleString('zh-CN');
+
+async function api(method, path, body){
+  const opt = {method, headers:{}};
+  if(body !== undefined){ opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
+  const res = await fetch(path, opt);
+  let data = null; try{ data = await res.json(); }catch(e){}
+  if(!res.ok) throw new Error((data && data.error) || `请求失败（HTTP ${res.status}）`);
+  return data;
+}
+function toast(msg, kind=''){
+  const el = document.createElement('div'); if(kind) el.className = kind; el.textContent = msg;
+  $('#toast').appendChild(el); setTimeout(()=>{ el.style.opacity='0'; el.style.transition='opacity .3s'; setTimeout(()=>el.remove(), 320); }, kind==='bad'?5200:3000);
+}
+function badge(text, cls=''){ return `<span class="badge ${cls}">${esc(text)}</span>`; }
+function privacyBadge(p){ return p==='red' ? badge('保密 red','red') : (p==='amber' ? badge('内部 amber','amber') : badge('公开 green','green')); }
+
+/* ------------------------------ Markdown → HTML（先转义，再排版） ------------------------------ */
+function md(src){
+  const text = esc(src || '');
+  const blocks = text.split(/\n{2,}/);
+  let out = '';
+  for(const block of blocks){
+    const raw = block.trim(); if(!raw) continue;
+    const lines = raw.split('\n');
+    const inline = s => s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+      .replace(/`([^`]+)`/g,'<code>$1</code>')
+      .replace(/\[(E\d+)\]/g,'<span class="cite">[$1]</span>');
+    if(/^### /.test(raw)){ out += `<h3>${inline(raw.slice(4))}</h3>`; }
+    else if(/^## /.test(raw)){ out += `<h2>${inline(raw.slice(3))}</h2>`; }
+    else if(/^# /.test(raw)){ out += `<h1>${inline(raw.slice(2))}</h1>`; }
+    else if(lines.every(l => l.startsWith('&gt;'))){ out += `<blockquote>${inline(lines.map(l=>l.replace(/^&gt;\s?/,'')).join('<br>'))}</blockquote>`; }
+    else if(lines.every(l => /^[-*] /.test(l))){ out += `<ul>${lines.map(l=>`<li>${inline(l.slice(2))}</li>`).join('')}</ul>`; }
+    else { out += `<p>${inline(lines.join('<br>'))}</p>`; }
+  }
+  return out;
+}
+function scoreOf(sc){
+  if(!sc) return null; const w = (S.detail && S.detail.manifest && S.detail.manifest.rubric) || {};
+  let sum=0, wt=0;
+  for(const k in sc){ const weight = (w[k] && w[k].weight) ? w[k].weight : 1; sum += Number(sc[k]||0)*weight; wt += weight; }
+  return wt ? +(sum/wt).toFixed(1) : null;
+}
+
+/* ==========================================================================
+   外壳与路由
+   ========================================================================== */
+const ICONS = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12.5 9.5 18 20 6.5"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1 5.3 5.3"/></svg>',
+  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/></svg>',
+  pulse:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2.5-7 5 14L17 12h4"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v6c0 4.4 3.1 7.6 7.5 9 4.4-1.4 7.5-4.6 7.5-9V6L12 3Z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/></svg>'
+};
+function renderShell(){
+  const onHome = !S.pid;
+  $('#sidebar').innerHTML = `
+    <div class="brand"><div class="logo">合</div><div><b>InkWeave 合笔</b><span>多模型协同写作工作台</span></div></div>
+    <div class="nav">
+      <a class="${onHome?'active':''}" href="#/home">${ICONS.home}<span>项目首页</span></a>
+    </div>
+    <div id="side-proj"></div>
+    <div class="side-foot">v${esc(S.boot ? S.boot.version : '')} · 本地工作台<br>数据仅保存在本机</div>`;
+  renderSideProject();
+}
+function renderSideProject(){
+  const d = S.detail;
+  $('#side-proj').innerHTML = (d && S.pid) ? `
+    <div class="nav-label">当前项目</div>
+    <div class="nav">
+      <a data-tab="overview" class="${S.tab==='overview'?'active':''}" onclick="App.setTab('overview')">${ICONS.book}<span>总览</span></a>
+      <a data-tab="sources" class="${S.tab==='sources'?'active':''}" onclick="App.setTab('sources')">${ICONS.layers}<span>资料库</span><span class="cnt">${d.sources.length}</span></a>
+      <a data-tab="pipeline" class="${S.tab==='pipeline'?'active':''}" onclick="App.setTab('pipeline')">${ICONS.pulse}<span>流水线</span></a>
+      <a data-tab="review" class="${S.tab==='review'?'active':''}" onclick="App.setTab('review')">${ICONS.star}<span>评审</span></a>
+      <a data-tab="delivery" class="${S.tab==='delivery'?'active':''}" onclick="App.setTab('delivery')">${ICONS.shield}<span>合规与交付</span></a>
+      <a data-tab="settings" class="${S.tab==='settings'?'active':''}" onclick="App.setTab('settings')">${ICONS.gear}<span>设置</span></a>
+    </div>` : '';
+}
+function renderTopbar(){
+  const d = S.detail;
+  const mode = S.boot && S.boot.config ? S.boot.config.mode : '';
+  const modeLabel = {mock:'离线演示模式', auto:'自动模式', real:'真实模型模式'}[mode] || mode;
+  $('#topbar').innerHTML = `
+    <div class="crumb">${(d && S.pid) ? `项目 / <b>${esc(d.project.title)}</b>` : '<b>项目首页</b>'}</div>
+    <span class="grow"></span>
+    ${badge(modeLabel, mode==='mock' ? '' : 'indigo')}
+    <button class="btn sm" onclick="App.reload()">刷新</button>`;
+}
+function route(){
+  const h = location.hash.replace(/^#\/?/, '');
+  const m = h.match(/^p\/([^/]+)(?:\/([^/]+))?/);
+  if(m){ openProject(decodeURIComponent(m[1]), m[2] || 'overview'); }
+  else { leaveProject(); renderHome(); }
+}
+function leaveProject(){
+  S.pid = null; S.detail = null; S.editing = false;
+  if(S.homeTimer){ clearInterval(S.homeTimer); S.homeTimer = null; }
+}
+async function refreshBoot(){ S.boot = await api('GET', '/api/bootstrap'); }
+
+/* ==========================================================================
+   首页
+   ========================================================================== */
+async function renderHome(){
+  if(S.timer){ clearInterval(S.timer); S.timer = null; }
+  S.pid = null; S.detail = null;
+  try{ await refreshBoot(); }catch(e){ $('#view').innerHTML = `<div class="alert bad">无法连接本地服务：${esc(e.message)}</div>`; return; }
+  renderShell(); renderTopbar();
+  const b = S.boot;
+  const running = b.current_run && b.current_run.status === 'running';
+  const modes = b.modes || ['mock','auto','real'];
+  $('#view').innerHTML = `
+    ${running ? `<div class="banner"><span class="grow">后台正在运行：<b>${esc(b.current_run.topic)}</b>（S${b.current_run.stage || 0} · ${b.current_run.progress || 0}%）</span>
+      <a class="btn sm" href="#/p/${b.current_run.project_id}/overview">打开项目</a></div>` : ''}
+    <div class="hero">
+      <div class="hero-main">
+        <h1>把资料、灵感与三个模型，<br>放进同一间写作室</h1>
+        <p>先找资料、找灵感、整理分类规范，再由 DeepSeek Harness、WorkBuddy 与本地 AnythingLLM 分工执笔、独立评审、定点修订，最后过合规检查与人工门禁交付。</p>
+        <div class="hero-steps">
+          <div><b>① 采集与导入</b><span>三路并行 + 人工导入</span></div>
+          <div><b>② 整理与灵感</b><span>资料板、分类、灵感卡</span></div>
+          <div><b>③ 写作与评审</b><span>分节执笔、三审修订</span></div>
+          <div><b>④ 合规与交付</b><span>引文台账、降级审批</span></div>
+        </div>
+      </div>
+      <div class="hero-form">
+        <h2>新建写作项目</h2>
+        <div class="card-sub">当前默认模式：<b>${esc({mock:'离线演示（mock）',auto:'自动（auto）',real:'真实模型（real）'}[b.config.mode] || b.config.mode)}</b>，可在「设置」中修改。</div>
+        <div class="field" style="margin-bottom:10px">
+          <label>写作主题</label>
+          <input class="input" id="np-topic" value="${esc(b.default_topic)}" placeholder="例如：社区小店的数字化生存">
+        </div>
+        <div class="grid g2" style="margin-bottom:10px">
+          <div class="field"><label>运行模式</label>
+            <select class="input" id="np-mode">${modes.map(m=>`<option value="${m}" ${m===b.config.mode?'selected':''}>${({mock:'mock · 离线演示',auto:'auto · 已配置走真实，其余回退',real:'real · 全部走真实模型'})[m]}</option>`).join('')}</select>
+          </div>
+          <div class="field"><label>AI 标识渠道</label>
+            <select class="input" id="np-label">${(b.label_channels||['default']).map(c=>`<option value="${c}" ${c===b.config.label_channel?'selected':''}>${({default:'通用 default',internal:'内部 internal',public_account:'公众号 public_account'})[c]||c}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:10px">
+          <label>附加入口资料（可选，CSV / JSON / Markdown，可多选）</label>
+          <input type="file" id="np-files" multiple accept=".csv,.json,.md,.markdown" onchange="App.pickFiles(event)" class="small">
+          <div id="np-imports" class="small muted"></div>
+        </div>
+        ${b.example_sources ? `<label class="small row" style="margin-bottom:12px"><input type="checkbox" id="np-demo"> 同时附带示例来源（公开报纸 / 已授权杂志 / 保密内部访谈，共 3 张卡）</label>` : ''}
+        <button class="btn primary" style="width:100%" id="np-go" onclick="App.newProject()">开始写作</button>
+      </div>
+    </div>
+    <div class="row" style="margin:4px 0 12px"><h2 style="margin:0;font-size:16px">项目</h2><span class="muted small">${b.projects.length} 个</span></div>
+    ${b.projects.length ? `<div class="grid g3">${b.projects.map(p => {
+      const done = p.has_manifest;
+      return `<div class="card proj-card" onclick="location.hash='#/p/${p.id}/overview'">
+        <div class="row"><h3 class="grow">${esc(p.title)}</h3>${badge(done ? '已出稿' : '未运行', done ? 'green' : '')}</div>
+        <div class="small muted">${p.id} · 创建于 ${fmtTime(p.created_at)}</div>
+        ${done ? `<div class="row">
+            ${badge(`评审 ${p.score_first} → ${p.score_last}`,'indigo')}${badge(`${p.final_words} 字`)}${badge(`合规 ${p.hard_ok}/${p.hard_total}${p.compliance_passed?' 通过':' 未过'}`, p.compliance_passed?'green':'red')}
+            ${p.declass_pending ? badge(`降级待审 ${p.declass_pending}`,'amber') : ''}${badge(`资料 ${p.sources}`)}
+          </div>` : `<div class="small muted">资料 ${p.sources} 张${p.declass_pending?` · 降级待审 ${p.declass_pending}`:''}；尚未运行流水线</div>`}
+      </div>`; }).join('')}</div>` : `<div class="card empty"><b>还没有项目</b>在上方填写主题，点击「开始写作」。</div>`}`;
+  if(running){
+    if(S.homeTimer) clearInterval(S.homeTimer);
+    S.homeTimer = setInterval(async () => {
+      if(S.pid) return;
+      try{
+        const r = await api('GET', `/api/runs/${b.current_run.run_id}?after=${1e9}`);
+        if(r.status !== 'running'){ clearInterval(S.homeTimer); S.homeTimer = null; renderHome(); }
+        else { const el = $('.banner .grow'); if(el) el.innerHTML = `后台正在运行：<b>${esc(r.topic)}</b>（S${r.stage || 0} · ${r.progress || 0}%）`; }
+      }catch(e){ clearInterval(S.homeTimer); S.homeTimer = null; }
+    }, 1000);
+  }
+}
+
+/* ==========================================================================
+   项目加载
+   ========================================================================== */
+async function openProject(pid, tab){
+  if(S.pid !== pid && S.timer){ clearInterval(S.timer); S.timer = null; }
+  S.pid = pid; S.tab = tab; S.editing = false; S.addOpen = false; S.importOpen = false; S.srcFilter = 'all'; S.srcQuery = '';
+  renderShell(); renderTopbar();
+  if(!S.detail || S.detail.project.id !== pid) $('#view').innerHTML = `<div class="empty">正在加载项目…</div>`;
+  try{
+    const d = await api('GET', `/api/projects/${pid}`);
+    if(S.pid !== pid) return;
+    S.detail = d;
+    renderShell(); renderTopbar(); renderProject();
+    if(d.run && d.run.status === 'running'){ S.run = d.run; S.cursor = d.run.log_total; startPoll(pid, d.run.run_id); }
+  }catch(e){ $('#view').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; }
+}
+function renderProject(){
+  const d = S.detail; if(!d) return;
+  const m = d.manifest || {};
+  const run = S.run && S.run.project_id === d.project.id ? S.run : null;
+  const showRun = run && run.status === 'running';
+  const errRun = d.run && ['terminated','not_implemented','error'].includes(d.run.status) ? d.run : null;
+  const tabs = TABS.map(([k,label]) => `<a class="${S.tab===k?'active':''}" onclick="App.setTab('${k}')">${label}${k==='delivery' && d.declass.some(x=>x.status==='pending_human') ? ` <span class="badge amber">${d.declass.filter(x=>x.status==='pending_human').length}</span>` : ''}</a>`).join('');
+  $('#view').innerHTML = `
+    <div class="ph">
+      <div class="grow">
+        <h1>${esc(d.project.title)}</h1>
+        <div class="meta"><span class="mono">${d.project.id}</span><span>·</span><span>创建于 ${fmtTime(d.project.created_at)}</span>
+          ${m.generated_at ? `<span>·</span><span>最近出稿 ${fmtTime(m.generated_at)}</span>` : ''}
+          ${(m.engines_used||[]).length ? `<span>·</span><span>引擎 ${esc((m.engines_used||[]).join(' / '))}</span>` : ''}
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" onclick="App.runProject()" ${showRun?'disabled':''}>${d.manifest ? '重新运行' : '运行流水线'}</button>
+        ${d.files.includes('run_report.html') ? `<a class="btn" target="_blank" href="/files/${d.project.id}/run_report.html">协作报告</a>` : ''}
+        ${d.files.includes('article.html') ? `<a class="btn" target="_blank" href="/files/${d.project.id}/article.html">阅读版</a>` : ''}
+        ${d.files.includes('final.md') ? `<a class="btn primary" href="/files/${d.project.id}/final.md?download=1">下载终稿</a>` : ''}
+      </div>
+    </div>
+    ${errRun ? `<div class="alert bad">上次运行未完成：${esc(errRun.error || errRun.status)}</div>` : ''}
+    ${showRun ? `
+      <div class="card run-card" id="run-panel">
+        <div class="row"><b>流水线运行中</b><span class="muted small" id="run-stage">S${run.stage || 0} · ${esc(run.mode)} 模式</span><span class="grow"></span><span class="small muted" id="run-pct">${run.progress || 0}%</span></div>
+        <div class="bar"><div id="run-bar" style="width:${run.progress || 2}%"></div></div>
+        <pre class="log" id="run-log">${(run.logs||[]).map(l => esc(l.text)).join('\n')}</pre>
+      </div>` : ''}
+    <div class="tabs">${tabs}</div>
+    <div id="tab-body">${renderTab()}</div>`;
+  const lg = $('#run-log'); if(lg) lg.scrollTop = lg.scrollHeight;
+}
+function renderTab(){
+  const d = S.detail; if(!d) return '';
+  if(S.tab === 'sources') return tabSources(d);
+  if(S.tab === 'pipeline') return tabPipeline(d);
+  if(S.tab === 'review') return tabReview(d);
+  if(S.tab === 'delivery') return tabDelivery(d);
+  if(S.tab === 'settings') return tabSettings();
+  return tabOverview(d);
+}
+function rerenderTab(){ const el = $('#tab-body'); if(el){ el.innerHTML = renderTab(); } }
+
+/* ------------------------------ 轮询运行 ------------------------------ */
+function startPoll(pid, runId){
+  if(S.timer) clearInterval(S.timer);
+  S.timer = setInterval(async () => {
+    try{
+      const r = await api('GET', `/api/runs/${runId}?after=${S.cursor}`);
+      S.cursor = r.log_total;
+      updateRunUI(r);
+      if(r.status !== 'running'){
+        clearInterval(S.timer); S.timer = null; S.run = null;
+        if(S.pid === pid){ await openProject(pid, S.tab); }
+        toast(r.status === 'done' ? '流水线完成，产物已导出' : `运行结束：${r.error || r.status}`, r.status === 'done' ? 'ok' : 'bad');
+      }
+    }catch(e){ clearInterval(S.timer); S.timer = null; }
+  }, 800);
+}
+function updateRunUI(r){
+  if(S.run) S.run.logs = null;
+  const log = $('#run-log');
+  if(log){ for(const l of (r.logs || [])) log.textContent += (log.textContent ? '\n' : '') + l.text; log.scrollTop = log.scrollHeight; }
+  const bar = $('#run-bar'); if(bar) bar.style.width = (r.progress || 0) + '%';
+  const pct = $('#run-pct'); if(pct) pct.textContent = (r.progress || 0) + '%';
+  const st = $('#run-stage'); if(st) st.textContent = r.status === 'running' ? `S${r.stage || 0} · ${r.mode} 模式` : (r.status === 'done' ? '已完成' : (r.error || r.status));
+}
+
+/* ==========================================================================
+   Tab 1：总览
+   ========================================================================== */
+function tabOverview(d){
+  const m = d.manifest;
+  if(!m) {
+    return `<div class="card empty"><b>这个项目还没有生成文章</b>
+      点击右上角「运行流水线」，系统会依次完成 13 个阶段：采集 → 灵感 → 整理分类规范 → 大纲 → 执笔 → 评审修订 → 合规 → 交付。<br><br>
+      <button class="btn primary" onclick="App.runProject()">运行流水线</button>
+      <div class="small muted" style="margin-top:10px">也可以先到「资料库」手工添加或导入来源，再运行。</div></div>`;
+  }
+  const rounds = m.rounds || [];
+  const comp = m.compliance || {};
+  const hard = (comp.checks || []).filter(c => !c.advisory);
+  const hardOk = hard.filter(c => c.passed).length;
+  const signal = (comp.checks || []).find(c => c.advisory);
+  const stats = m.stats || {};
+  const pend = d.declass.filter(x => x.status === 'pending_human').length;
+  const cost = m.cost || {}; const tot = cost.total || {};
+  const brief = m.brief || {};
+  const sections = m.sections || [];
+  const stageNames = m.stages || STAGES.map(s => `${s[0]} ${s[1]}`);
+  return `
+    <div class="grid g4">
+      <div class="stat"><div class="k">终稿字数</div><div class="v">${fmtNum(m.final_words)}</div><div class="s">${sections.length} 节 · 引用 ${m.references ? m.references.length : 0} 篇</div></div>
+      <div class="stat"><div class="k">评审分数</div><div class="v">${rounds.length ? `${rounds[0].overall} → ${rounds[rounds.length-1].overall}` : '—'}</div><div class="s">${rounds.length} 轮 · 修订 ${stats.revision_rounds ?? Math.max(rounds.length-1,0)} 轮</div></div>
+      <div class="stat"><div class="k">合规检查</div><div class="v" style="color:${comp.passed?'var(--ok)':'var(--bad)'}">${hardOk}/${hard.length} ${comp.passed?'通过':'未通过'}</div><div class="s">原创性信号 ${signal ? esc(signal.signal || '—') : '—'} · 人工复核 ${(comp.review_required||[]).length} 项</div></div>
+      <div class="stat"><div class="k">资料</div><div class="v">${d.sources.length} <span class="small muted" style="font-weight:400">张采集卡</span></div><div class="s">证据 ${d.evidence.length} 条 · 灵感 ${d.inspirations.length} 张</div></div>
+    </div>
+    <div class="grid g4" style="margin-top:14px">
+      <div class="stat"><div class="k">消息 / 产物版本</div><div class="v">${stats.messages ?? d.messages.length} / ${stats.artifacts ?? d.artifacts.length}</div><div class="s">总线上每条都有 seq 游标</div></div>
+      <div class="stat"><div class="k">用量（粗估）</div><div class="v">${fmtNum(tot.tokens_total)}</div><div class="s">${tot.calls || 0} 次调用 · ${esc((m.engines_used||[]).join(' / '))}</div></div>
+      <div class="stat"><div class="k">隐私降级</div><div class="v">${pend} <span class="small muted" style="font-weight:400">待人工审批</span></div><div class="s">共 ${d.declass.length} 份提案 · 已批准 ${d.declass.filter(x=>x.status==='approved').length}</div></div>
+      <div class="stat"><div class="k">人工门禁</div><div class="v">${(d.decisions||[]).filter(x=>x.chosen==='通过'||String(x.chosen).startsWith('通过')).length}/${(d.decisions||[]).length}</div><div class="s">${(d.decisions||[]).map(x=>`${x.gate}:${esc(x.chosen)}`).join(' · ')}</div></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>写作 Brief</h2>
+      <div class="card-sub">${esc(brief.title || m.title || '')}</div>
+      <div class="grid g2">
+        <dl class="kv"><dt>读者</dt><dd>${esc(brief.audience || '—')}</dd><dt>目的</dt><dd>${esc(brief.purpose || '—')}</dd>
+          <dt>语气</dt><dd>${esc(brief.tone || '—')}</dd><dt>目标篇幅</dt><dd>约 ${esc(brief.length_target || '—')} 字</dd></dl>
+        <dl class="kv"><dt>敏感章节</dt><dd>${(brief.sensitive_sections||[]).length ? (brief.sensitive_sections||[]).map(s=>badge(s,'red')).join(' ') + ' <span class="small muted">仅本地模型处理</span>' : '无'}</dd>
+          <dt>假设</dt><dd>${(brief.assumptions||[]).map(x=>esc(x)).join('；') || '—'}</dd>
+          <dt>AI 标识</dt><dd>${badge((m.ai_label_config||{}).status || 'pending_legal_review','amber')} <span class="small muted">${esc((m.ai_label_config||{}).channel || 'default')} 渠道模板</span></dd></dl>
+      </div>
+    </div>
+    <div class="card">
+      <h2>章节与评分</h2>
+      <div class="card-sub">${rounds.length ? `初评 ${rounds[0].overall} → 终评 ${rounds[rounds.length-1].overall}；未决章节：${(m.unresolved||[]).length ? esc((m.unresolved||[]).join('、')) : '无'}` : ''}</div>
+      <table class="tbl"><thead><tr><th>节</th><th>标题</th><th>执笔</th><th>隐私</th><th>字数</th><th>各轮得分</th><th>证据</th></tr></thead><tbody>
+      ${sections.map(s => `<tr><td class="mono">${esc(s.id)}</td><td><b>${esc(s.title)}</b></td>
+        <td class="small">${esc(REVIEWER_NAME[s.writer] || s.writer || '—')}</td><td>${privacyBadge(s.privacy)}</td>
+        <td>${s.words ?? '—'}</td><td class="small">${(s.score_by_round||[]).join(' → ') || '—'}</td>
+        <td class="small mono">${esc((s.evidence_refs||[]).join(' '))}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>交付产物</h2>
+      <div class="card-sub">每次运行都会导出到 <span class="mono">${esc((S.boot && S.boot.out_root) || 'output')}/${esc(d.project.id)}/</span>；同一项目重新运行会追加新版本，不覆盖历史。</div>
+      <div class="row">
+        ${['final.md','article.html','run_report.html','manifest.json','bus.jsonl'].map(f => d.files.includes(f)
+          ? `<a class="btn sm" target="_blank" href="/files/${d.project.id}/${f}">${f}</a>` : '').join('')}
+        <span class="grow"></span><span class="small muted">共 ${d.artifacts.length} 个产物（最新版本）</span>
+      </div>
+    </div>`;
+}
+
+/* ==========================================================================
+   Tab 2：资料库
+   ========================================================================== */
+function srcFiltered(d){
+  const q = S.srcQuery.trim().toLowerCase();
+  return d.sources.filter(s => {
+    if(S.srcFilter === 'public' && s.privacy === 'red') return false;
+    if(S.srcFilter === 'red' && s.privacy !== 'red') return false;
+    if(S.srcFilter === 'forbidden' && s.rights !== 'forbidden') return false;
+    if(q){
+      const hay = [s.id, s.title, s.summary, s.creator, s.publisher, s.locator, (s.tags && s.tags.topic) || ''].join(' ').toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function srcRowsHTML(d){
+  const list = srcFiltered(d);
+  if(!list.length) return `<div class="card empty"><b>没有匹配的来源</b>调整筛选条件，或添加 / 导入来源。</div>`;
+  return list.map(s => {
+    const tags = s.tags || {};
+    const rv = s.rights_verdict || {};
+    const lic = s.license_json || {};
+    return `<div class="src">
+      <div class="src-top"><span class="mono">${esc(s.id)}</span>${privacyBadge(s.privacy)}${badge(SRC_TYPES[s.source_type] || s.source_type || '未知')}
+        ${badge(RIGHTS[s.rights] || s.rights, s.rights==='forbidden'?'red':(s.rights==='licensed'?'green':''))}
+        <span class="small muted">可信度 C${s.credibility ?? '—'} · ${esc(s.source_level || '')}</span><span class="grow"></span>
+        <span class="small muted">${esc(s.origin || '')}${s.locator ? ' · ' + esc(s.locator) : ''}</span></div>
+      <div class="src-title">${esc(s.title)}</div>
+      <div class="small muted">${esc([s.creator, s.publisher, s.year].filter(Boolean).join(' · '))}</div>
+      <div class="src-sum">${esc(s.summary || '')}</div>
+      <details style="margin-top:6px"><summary class="small muted">引文 / 标签 / 权利裁定 / 授权记录 / 文献著录</summary>
+        <div class="small" style="margin-top:8px; display:grid; gap:5px">
+          ${s.quote ? `<div><span class="muted">引文：</span>${esc(s.quote)}</div>` : ''}
+          <div><span class="muted">标签：</span>${esc(JSON.stringify(tags))}</div>
+          <div><span class="muted">权利裁定：</span>${esc(JSON.stringify(rv))}</div>
+          <div><span class="muted">授权记录：</span>${Object.keys(lic).length ? esc(JSON.stringify(lic)) : '未登记'}</div>
+          <div><span class="muted">著录（GB/T 7714）：</span>${esc(s.citation || '—')}</div>
+          <div><span class="muted">AI 可用于写作：</span>${esc(s.ai_ingest || '—')} · 作品 ID：${esc(s.work_id || '—')} ${s.url ? `· <a href="${esc(s.url)}" target="_blank" rel="noopener">原文链接</a>` : ''}</div>
+        </div>
+      </details>
+    </div>`;
+  }).join('');
+}
+function tabSources(d){
+  const ev = d.evidence || []; const insp = d.inspirations || [];
+  const kindLabel = {structure:'结构', motif:'母题', character:'人物', scene:'场景', voice:'语体', device:'手法', question:'设问', anti_cliche:'反套路'};
+  return `
+    <div class="card">
+      <div class="row" style="margin-bottom:12px">
+        <h2 style="margin:0" class="grow">采集卡 <span class="muted small" style="font-weight:400">${d.sources.length} 张</span></h2>
+        <button class="btn sm" onclick="App.toggleAddSource()">＋ 新增来源</button>
+        <button class="btn sm" onclick="App.toggleImport()">导入 CSV / JSON / Markdown</button>
+      </div>
+      <div id="add-src">${S.addOpen ? addSourceForm() : ''}</div>
+      <div id="imp-box">${S.importOpen ? importBox() : ''}</div>
+      <div class="row" style="margin:4px 0 12px">
+        ${[['all',`全部 ${d.sources.length}`],['public',`公开 / 内部 ${d.sources.filter(s=>s.privacy!=='red').length}`],['red',`保密 red ${d.sources.filter(s=>s.privacy==='red').length}`],['forbidden',`禁用 ${d.sources.filter(s=>s.rights==='forbidden').length}`]].map(([k,label]) =>
+          `<span class="chip ${S.srcFilter===k?'active':''}" onclick="App.setSrcFilter('${k}')">${label}</span>`).join('')}
+        <span class="grow"></span>
+        <input class="input" style="max-width:240px; padding:6px 10px" placeholder="搜索标题 / 作者 / 摘要…" value="${esc(S.srcQuery)}" oninput="App.srcQuery(this.value)">
+      </div>
+      <div id="src-list">${srcRowsHTML(d)}</div>
+      <div class="note" style="margin-top:12px">这里新增或导入的来源会在<b>下一次运行流水线</b>时进入采集/证据表；已运行的项目不会自动重算。保密（red）来源正文只留在本机，云端身份看不到其标题与摘要。</div>
+    </div>
+    <div class="card">
+      <h2>证据卡 <span class="muted small" style="font-weight:400">${ev.length} 条</span></h2>
+      <div class="card-sub">正文里的 <span class="mono">[E#]</span> 对应这里的一行；公开节只引用公开证据，保密节只引用保密证据。</div>
+      ${ev.length ? `<table class="tbl"><thead><tr><th>编号</th><th>来源卡</th><th>主张</th><th>形式</th><th>隐私</th><th>著录</th></tr></thead><tbody>
+        ${ev.map(e => `<tr><td class="mono">${esc(e.id)}</td><td class="mono small">${esc(e.source_id || '—')}</td><td>${esc(e.claim || '')}</td>
+          <td class="small">${esc(e.form || '—')}</td><td>${privacyBadge(e.privacy)}</td><td class="small muted">${esc((e.citation || '').slice(0, 80))}${(e.citation||'').length>80?'…':''}</td></tr>`).join('')}
+      </tbody></table>` : `<div class="empty">运行流水线后生成证据卡</div>`}
+    </div>
+    <div class="card">
+      <h2>灵感卡 <span class="muted small" style="font-weight:400">${insp.length} 张</span></h2>
+      <div class="card-sub">只借方法不借文字；每张都绑定来源卡、用途与使用边界。</div>
+      ${insp.length ? `<div class="grid g2">${insp.map(i => `<div class="src">
+          <div class="src-top"><span class="mono">${esc(i.id)}</span>${badge(kindLabel[i.kind] || i.kind || '灵感','indigo')}
+            <span class="grow"></span><span class="small muted">来源 ${esc((i.derived_from||[]).join('、') || '—')}</span></div>
+          <div class="src-title">${esc(i.title || '')}</div>
+          <div class="src-sum">${esc(i.statement || '')}</div>
+          <div class="small muted" style="margin-top:6px">用途：${esc((i.use_for||[]).join(' / ') || '—')}${i.caution ? ` · 边界：${esc(i.caution)}` : ''}</div>
+        </div>`).join('')}</div>` : `<div class="empty">运行流水线后生成灵感卡</div>`}
+    </div>`;
+}
+function addSourceForm(){
+  const st = Object.entries(SRC_TYPES).map(([k,v]) => `<option value="${k}">${v}</option>`).join('');
+  const rt = Object.entries(RIGHTS).map(([k,v]) => `<option value="${k}" ${k==='cite-only'?'selected':''}>${v}（${k}）</option>`).join('');
+  return `<div class="card" style="background:#fafbff; margin-bottom:12px">
+    <h3>新增采集卡</h3>
+    <div class="grid g2">
+      <div class="field"><label>标题 *</label><input class="input" id="as-title" placeholder="来源标题"></div>
+      <div class="field"><label>来源类型 *</label><select class="input" id="as-type">${st}</select></div>
+      <div class="field"><label>作者 / 机构</label><input class="input" id="as-creator"></div>
+      <div class="field"><label>年份</label><input class="input" id="as-year" placeholder="2026"></div>
+      <div class="field"><label>出版方 / 载体</label><input class="input" id="as-publisher"></div>
+      <div class="field"><label>定位（页码 / 版次 / 段落）</label><input class="input" id="as-locator" placeholder="第 3 章, 第 88 页"></div>
+      <div class="field"><label>权利状态 *</label><select class="input" id="as-rights">${rt}</select></div>
+      <div class="field"><label>隐私级别</label><select class="input" id="as-privacy">
+        <option value="green">公开（green）</option><option value="amber">内部（amber）</option><option value="red">保密（red，仅本地）</option></select></div>
+      <div class="field"><label>可信度 0–5</label><input class="input" id="as-cred" type="number" min="0" max="5" value="3"></div>
+      <div class="field"><label>原文链接</label><input class="input" id="as-url" placeholder="https://…"></div>
+      <div class="field"><label>选项</label><label class="small row"><input type="checkbox" id="as-ai" checked> 允许 AI 用于写作（ai_ingest）</label></div>
+    </div>
+    <div class="field" style="margin-top:8px"><label>摘要 *（或填写引文）</label><textarea class="input" id="as-summary" placeholder="用一两句话概括这条来源说了什么"></textarea></div>
+    <div class="field" style="margin-top:8px"><label>短引（≤300 字，仅摘录，不复制全文）</label><textarea class="input" id="as-quote" style="min-height:56px"></textarea></div>
+    <div class="field" style="margin-top:8px"><label>标签（topic:…;form:…;function:…）</label><input class="input" id="as-tags" placeholder="topic:社区商业;form:场景;function:论据、细节"></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" onclick="App.submitSource()">保存来源</button><button class="btn ghost" onclick="App.toggleAddSource()">取消</button>
+      <span class="small muted">未填写隐私级别按 amber 处理；引文超 300 字只告警、不代表合法引用。</span></div>
+  </div>`;
+}
+function importBox(){
+  return `<div class="card" style="background:#fafbff; margin-bottom:12px">
+    <h3>导入来源</h3>
+    <div class="grid g2">
+      <div class="field"><label>从本机选择文件（.csv / .json / .md）</label><input type="file" id="imp-file" accept=".csv,.json,.md,.markdown" onchange="App.onImportFile(event)" class="small"></div>
+      <div class="field"><label>文件名（用于识别格式）</label><input class="input" id="imp-name" value="sources.csv"></div>
+    </div>
+    <div class="field" style="margin-top:8px"><label>或直接粘贴内容</label><textarea class="input" id="imp-text" style="min-height:120px" placeholder="CSV 表头首行，或 JSON 数组 / {&quot;sources&quot;:[…]}，或 Markdown frontmatter…"></textarea></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="App.submitImport(true)">仅校验（dry-run）</button>
+      <button class="btn primary" onclick="App.submitImport(false)">导入到项目</button>
+      <span class="small muted">同 (title, locator) 幂等去重；支持中英文列名：来源类型/标题/作者/权利/隐私/摘要…</span>
+    </div>
+    <div id="imp-result" style="margin-top:10px"></div>
+  </div>`;
+}
+
+/* ==========================================================================
+   Tab 3：流水线
+   ========================================================================== */
+function tabPipeline(d){
+  const m = d.manifest || {};
+  const run = S.run && S.run.project_id === d.project.id ? S.run : null;
+  const curStage = run && run.status === 'running' ? run.stage : 0;
+  const doneAll = !!d.manifest;
+  const msgs = d.messages || [];
+  return `
+    <div class="card">
+      <h2>13 阶段进度</h2>
+      <div class="card-sub">${doneAll ? '本次运行已完成；再次运行会在同一项目追加新的版本。' : (run ? '正在运行…' : '尚未运行。')}</div>
+      <div class="stages">${STAGES.map((s,i) => {
+        const isDone = doneAll || (curStage && i < curStage);
+        const isCur = run && run.status === 'running' && curStage === i + 1;
+        return `<div class="stage ${isCur?'cur':(isDone?'done':'')}"><div class="code">${s[0]}</div><b>${esc(s[1])}</b>
+          <div class="small muted">${isCur ? '进行中…' : (isDone ? '已完成' : '待运行')}</div></div>`;
+      }).join('')}</div>
+      ${run && run.status === 'running' ? `<pre class="log" id="run-log" style="margin-top:14px">${(run.logs||[]).map(l=>esc(l.text)).join('\n')}</pre>` : ''}
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <h2>人工门禁裁决</h2>
+        <div class="card-sub">G1 Brief / G2 资料板 + 灵感 + 大纲 / G3 终稿</div>
+        ${(d.decisions||[]).length ? (d.decisions||[]).map(x => `<div class="src" style="margin-bottom:8px">
+          <div class="src-top">${badge(x.gate,'indigo')}<b>${esc(x.chosen)}</b><span class="grow"></span><span class="small muted">${fmtTime(x.created_at)}</span></div>
+          <div class="small">${esc(x.question || '')}</div>
+          <div class="small muted">可选：${esc((x.options||[]).join(' / '))}${x.rationale ? ` · 说明：${esc(x.rationale)}` : ''}</div></div>`).join('') : `<div class="small muted">尚无门禁记录（运行流水线后产生）</div>`}
+      </div>
+      <div class="card">
+        <h2>产物版本 <span class="muted small" style="font-weight:400">最新 ${d.artifacts.length} 个</span></h2>
+        <div class="card-sub">内容寻址：<span class="mono">art://&lt;项目&gt;/&lt;kind&gt;/&lt;name&gt;@v&lt;版本&gt;</span>，点击「查看」浏览内容。</div>
+        <div style="max-height:360px; overflow:auto">
+        <table class="tbl"><thead><tr><th>产物</th><th>版本</th><th>隐私</th><th>字符</th><th></th></tr></thead><tbody>
+          ${d.artifacts.map(a => `<tr><td><b>${esc(a.kind)}/${esc(a.name)}</b><div class="small muted">${esc(a.author||'')} · ${fmtTime(a.created_at)}</div></td>
+            <td class="mono">v${a.version}</td><td>${privacyBadge(a.privacy)}</td><td class="small">${fmtNum(a.chars)}</td>
+            <td><button class="btn sm" onclick="App.viewArtifact('${esc(a.ref)}')">查看</button></td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>消息总线 <span class="muted small" style="font-weight:400">${msgs.length} 条 · append-only，带 seq 游标</span></h2>
+      <div class="tl" style="max-height:520px; overflow:auto; margin-top:8px">
+        ${msgs.slice().reverse().map(x => `<div class="tl-item"><span class="seq">#${x.seq}</span>
+          <span class="from">${esc(x.from)}</span>
+          <span>${esc(x.kind)} ${x.privacy==='red'?badge('red','red'):''} · ${esc(x.summary)}
+            <span class="muted">${fmtTime(x.ts)}</span></span></div>`).join('') || '<div class="empty">暂无消息</div>'}
+      </div>
+    </div>`;
+}
+
+/* ==========================================================================
+   Tab 4：评审
+   ========================================================================== */
+function tabReview(d){
+  const m = d.manifest || {};
+  const rounds = m.rounds || [];
+  const reviews = d.reviews || [];
+  if(!d.manifest) return `<div class="card empty"><b>还没有评审结果</b>先运行流水线。</div>`;
+  const latestRound = reviews.length ? Math.max(...reviews.map(r => r.round)) : 0;
+  const latest = reviews.filter(r => r.round === latestRound);
+  const sections = m.sections || [];
+  const dims = Object.keys((m.rubric || {}));
+  const dimLabel = k => (m.rubric && m.rubric[k] && m.rubric[k].label) || k;
+  const issues = latest.flatMap(r => (r.issues||[]).map(i => ({...i, reviewer: r.reviewer})));
+  return `
+    <div class="grid g2">
+      ${rounds.map(r => `<div class="card">
+        <div class="row"><h2 style="margin:0">第 ${r.round} 轮评审</h2><span class="grow"></span><span style="font-size:22px; font-weight:700; color:var(--brand)">${r.overall}</span></div>
+        <div class="small muted" style="margin:4px 0 10px">问题 ${r.issues} 条 · 未达阈值章节 ${(r.failing||[]).length ? r.failing.join('、') : '无'}</div>
+        <table class="tbl"><thead><tr><th>评审</th><th>视角</th><th>综合分</th><th>结论</th><th>意见</th></tr></thead><tbody>
+          ${(r.reviewers||[]).map(v => `<tr><td>${esc(REVIEWER_NAME[v.reviewer] || v.reviewer)}</td>
+            <td class="small muted">${({ 'deepseek-harness':'结构与论证','anythingllm':'事实一致与文风','workbuddy':'证据与交付' })[v.reviewer] || '—'}</td>
+            <td><b>${v.composite}</b></td><td>${badge(v.verdict, String(v.verdict).includes('通过')?'green':'amber')}</td><td class="small">${v.issues} 条</td></tr>`).join('')}
+        </tbody></table>
+        <div class="small muted" style="margin-top:8px">章节分：${Object.entries(r.section_scores||{}).map(([k,v])=>`${k} ${v}`).join(' · ')}</div>
+      </div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>最新一轮（第 ${latestRound} 轮）六维评分</h2>
+      <div class="card-sub">六维加权得出综合分；每格为「评审 · 本节加权分」。维度：${dims.map(k=>`${esc(dimLabel(k))}（${Math.round(((m.rubric[k]||{}).weight||0)*100)}%）`).join(' / ')}</div>
+      <div style="overflow:auto"><table class="tbl"><thead><tr><th>章节</th><th>标题</th>${latest.map(r => `<th>${esc(REVIEWER_NAME[r.reviewer] || r.reviewer)}</th>`).join('')}</tr></thead><tbody>
+        ${sections.map(s => `<tr><td class="mono">${esc(s.id)}</td><td>${esc(s.title)}</td>
+          ${latest.map(r => { const sc = (r.scores||{})[s.id]; const comp = scoreOf(sc);
+            return `<td title="${esc(sc ? Object.entries(sc).map(([k,v])=>`${dimLabel(k)} ${v}`).join(' / ') : '')}">${comp == null ? '—' : `<b>${comp}</b>`}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <div class="small muted" style="margin-top:8px">鼠标悬停单元格可看该评审对本章节的六维原始打分。</div>
+    </div>
+    <div class="card">
+      <h2>最新一轮修改意见 <span class="muted small" style="font-weight:400">${issues.length} 条</span></h2>
+      ${issues.length ? issues.map(i => `<div class="src" style="margin-bottom:8px">
+        <div class="src-top">${badge(i.severity, i.severity==='minor'?'':'red')}<span class="mono small">${esc(i.section_id || '')}${i.anchor ? '.' + esc(String(i.anchor).split('.').pop()) : ''}</span>
+          <span class="grow"></span><span class="small muted">${esc(REVIEWER_NAME[i.reviewer] || i.reviewer)}</span></div>
+        ${i.quote ? `<div class="small muted" style="border-left:2px solid var(--line); padding-left:8px; margin:4px 0">「${esc(i.quote)}」</div>` : ''}
+        <div>${esc(i.suggestion || '')}</div></div>`).join('') : `<div class="small muted">无修改意见。</div>`}
+    </div>`;
+}
+
+/* ==========================================================================
+   Tab 5：合规与交付
+   ========================================================================== */
+function tabDelivery(d){
+  const m = d.manifest || {};
+  if(!m) return `<div class="card empty"><b>还没有可交付的内容</b>先运行流水线。</div>`;
+  const comp = m.compliance || {};
+  const checks = comp.checks || [];
+  const ql = comp.quote_ledger || {};
+  const thr = ql.thresholds || {};
+  const final = d.final;
+  const finArts = d.artifacts.filter(a => a.kind === 'final');
+  const redPreview = (d.declass_preview || []).filter(x => x.privacy === 'red');
+  const ai = m.ai_label_config || {};
+  return `
+    <div class="grid g2">
+      <div class="card">
+        <div class="row"><h2 style="margin:0" class="grow">发布合规检查</h2>${badge(comp.passed ? '硬检查全部通过' : '存在未通过项', comp.passed ? 'green' : 'red')}</div>
+        <div class="card-sub">7 项硬检查 + 1 项原创性风险信号（信号只提示风险，不构成合规结论）。</div>
+        <table class="tbl"><thead><tr><th>结果</th><th>检查项</th><th>说明</th></tr></thead><tbody>
+          ${checks.map(c => `<tr><td>${c.advisory ? badge('信号','amber') : (c.passed ? badge('通过','green') : badge('未通过','red'))}</td>
+            <td>${esc(c.rule)}</td><td class="small muted">${esc(c.note || '')}${c.advisory && c.signal ? `<br>风险信号：<b>${esc(c.signal)}</b>` : ''}</td></tr>`).join('')}
+        </tbody></table>
+        ${(comp.review_required||[]).length ? `<div class="alert warn" style="margin-top:12px"><b>需人工复核（不阻断，但不得静默放行）：</b><ul style="margin:6px 0 0; padding-left:18px">${(comp.review_required||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>` : `<div class="alert ok" style="margin-top:12px">没有进入人工复核队列的项。</div>`}
+        <div class="row" style="margin-top:10px">${badge(`AI 标识：${ai.channel || 'default'} 渠道`,'amber')} ${badge(ai.status || 'pending_legal_review','amber')}
+          <span class="small muted">模板状态待法务确认，不构成法律结论</span></div>
+        <div class="note" style="margin-top:8px">${esc(typeof m.ai_label === 'string' ? m.ai_label : (m.ai_label && (m.ai_label.text || JSON.stringify(m.ai_label))) || '')}</div>
+      </div>
+      <div class="card">
+        <h2>引文台账（内部控制阈值）</h2>
+        <div class="card-sub">阈值 ${thr.single_char_limit ?? 300} / ${thr.work_char_limit ?? 600} / ${thr.holder_char_limit ?? 900} / ${thr.project_char_limit ?? 3000} 字（单条 / 作品 / 权利人 / 项目）；标为「待校准假设」，不构成合法引用判断或安全港。</div>
+        <div class="row" style="margin-bottom:10px">
+          <div class="stat grow"><div class="k">项目累计引文</div><div class="v">${ql.project_chars ?? 0} <span class="small muted" style="font-weight:400">字</span></div><div class="s">上限 ${thr.project_char_limit ?? 3000} 字</div></div>
+          <div class="stat grow"><div class="k">超限项</div><div class="v" style="color:${(ql.violations||[]).length ? 'var(--bad)' : 'var(--ok)'}">${(ql.violations||[]).length}</div><div class="s">超限会进入人工复核</div></div>
+        </div>
+        ${(ql.by_source||[]).length ? `<table class="tbl"><thead><tr><th>来源</th><th>引文字数</th></tr></thead><tbody>
+          ${(ql.by_source||[]).map(x => `<tr><td class="mono">${esc(x.source_id || x.id || '—')}</td><td>${x.chars ?? x.quote_chars ?? '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="small muted">台账按来源汇总明细见运行产物；此处显示项目累计与超限项。</div>`}
+        ${(ql.violations||[]).length ? `<div class="alert bad" style="margin-top:10px">${(ql.violations||[]).map(v => `<div>${esc(v.type || '超限')}：${esc(v.source_id || v.work_id || v.rights_holder || '项目')} 累计 ${esc(v.chars)} 字 &gt; 阈值 ${esc(v.limit)} 字</div>`).join('')}</div>` : ''}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 style="margin:0" class="grow">隐私降级审批（red → 云端）</h2>
+        ${badge(`待审 ${d.declass.filter(x=>x.status==='pending_human').length}`,'amber')} ${badge(`已批准 ${d.declass.filter(x=>x.status==='approved').length}`,'green')} ${badge(`已撤销 ${d.declass.filter(x=>x.status==='revoked').length}`)}</div>
+      <div class="card-sub">降级<b>只能由人批准</b>，永不自动生效；模型/Agent 审批人、空理由、摘要命中敏感规则都会被拒绝；批准后云端只看到四项白名单 brief（来源类型 / 主题 / 形式 / 功能），看不到标题、摘要与引文；可随时撤销。</div>
+      ${d.declass.length ? `<div style="overflow:auto"><table class="tbl"><thead><tr><th>提案</th><th>来源</th><th>状态</th><th>云端可见 brief（白名单）</th><th>扫描命中</th><th>审批 / 操作</th></tr></thead><tbody>
+        ${d.declass.map(x => {
+          const pending = x.status === 'pending_human', approved = x.status === 'approved', revoked = x.status === 'revoked';
+          const brief = Object.entries(x.brief || {}).map(([k,v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join('；');
+          const findings = (x.findings || []).map(f => `${f.kind || f.rule || '命中'}「${String(f.excerpt || f.text || '').slice(0,24)}」`).join('；') || '未命中';
+          return `<tr><td class="mono">${esc(x.id)}</td><td class="mono">${esc(x.source_id)}</td>
+            <td>${pending ? badge('待人工审批','amber') : approved ? badge('已批准','green') : badge('已撤销','')}</td>
+            <td class="small">${esc(brief || '—')}</td><td class="small muted">${esc(findings)}</td>
+            <td style="min-width:260px">
+              ${pending ? `<input class="input" id="dc-by-${esc(x.id)}" placeholder="审批人（如 compliance_officer:li）" style="margin-bottom:4px; padding:5px 8px" value="compliance_officer:">
+                <input class="input" id="dc-reason-${esc(x.id)}" placeholder="理由（必填，写入审计）" style="margin-bottom:4px; padding:5px 8px">
+                <div class="row"><button class="btn sm primary" onclick="App.declass('${esc(x.id)}','approve')">批准</button>
+                  <button class="btn sm danger" onclick="App.declass('${esc(x.id)}','revoke')">撤销/拒绝</button></div>`
+              : approved ? `<div class="small">审批人 <b>${esc(x.approved_by)}</b> · ${fmtTime(x.approved_at)}<br><span class="muted">${esc(x.rationale || '')}</span></div>
+                <input class="input" id="dc-by-${esc(x.id)}" placeholder="操作人" value="compliance_officer:" style="margin:6px 0 4px; padding:5px 8px">
+                <input class="input" id="dc-reason-${esc(x.id)}" placeholder="撤销原因（必填）" style="margin-bottom:4px; padding:5px 8px">
+                <button class="btn sm danger" onclick="App.declass('${esc(x.id)}','revoke')">撤销降级</button>`
+              : `<div class="small muted">${esc(x.revoked_by || '')} · ${fmtTime(x.revoked_at)}<br>${esc(x.revoke_reason || '')}</div>`}
+            </td></tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="small muted">本次运行没有 red 来源，因此没有降级提案。</div>`}
+      <div class="note" style="margin-top:10px"><b>云端视图预览</b>（${redPreview.length} 条 red 来源）：${redPreview.map(x => x.declassified
+        ? `${esc(x.declass_id)} → 已降级 brief（${esc(JSON.stringify(x.brief || {}))}）`
+        : `${esc(x.label || '保密来源')}（匿名占位，不含编号/标题/摘要）`).join('；') || '无 red 来源'}</div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 style="margin:0" class="grow">终稿</h2>
+        ${final ? `<span class="small muted">当前 v${final.version} · ${final.words} 字 · ${esc(final.author)} ${fmtTime(final.updated_at)}${final.edited ? ' · 人工编辑过' : ''}</span>` : ''}
+        <button class="btn sm" onclick="App.toggleEdit()">${S.editing ? '取消编辑' : '编辑终稿'}</button>
+        ${final ? `<a class="btn sm" href="/files/${d.project.id}/final.md?download=1">下载 Markdown</a>` : ''}
+      </div>
+      <div class="card-sub">保存会发布一个新的终稿版本（<span class="mono">final/article@vN+1</span>，署名 human），历史版本保留；并刷新导出的 final.md / article.html / run_report.html。</div>
+      ${final ? (S.editing ? `
+        <div class="field"><textarea class="input" id="final-text" style="min-height:420px; font-family:ui-monospace,Menlo,monospace; font-size:12.5px">${esc(final.content)}</textarea></div>
+        <div class="row" style="margin-top:10px"><input class="input grow" id="final-note" placeholder="编辑说明（可选）：例如 补充一处数据口径">
+          <input class="input" id="final-by" value="human:editor" style="max-width:170px" placeholder="署名">
+          <button class="btn primary" onclick="App.saveFinal()">保存为新版本</button></div>
+      ` : `<div class="prose">${md(final.content)}</div>`) : `<div class="small muted">尚未生成终稿。</div>`}
+      ${finArts.length > 1 ? `<details style="margin-top:12px"><summary class="small muted">历史版本（${finArts.length} 个）</summary>
+        <table class="tbl" style="margin-top:8px"><tbody>${finArts.map(a => `<tr><td class="mono">v${a.version}</td><td>${esc(a.author)}</td><td class="small muted">${fmtTime(a.created_at)}</td><td class="small">${esc(a.summary||'')}</td><td><button class="btn sm" onclick="App.viewArtifact('${esc(a.ref)}')">查看</button></td></tr>`).join('')}</tbody></table></details>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>引用追溯链 <span class="muted small" style="font-weight:400">${d.trace_rows.length} 条 · 未解析 ${((m.trace||{}).unresolved||[]).length} · 未被引用证据 ${((m.trace||{}).uncited_evidence||[]).length}</span></h2>
+      <div class="card-sub">正文 <span class="mono">[E#]</span> → 证据卡 → 采集卡（题名 / 定位 / 权利 / 隐私 / 来源）。</div>
+      ${d.trace_rows.length ? `<div style="overflow:auto"><table class="tbl"><thead><tr><th>章节</th><th>证据</th><th>来源卡</th><th>题名 / 定位 / 权利·隐私 / 来源</th><th>引文哈希</th></tr></thead><tbody>
+        ${d.trace_rows.map(r => `<tr><td class="mono small">${esc(r.section_id || '')}</td><td class="mono small">[${esc(r.evidence_id || '')}]</td>
+          <td class="mono small">${esc(r.source_id || '')}</td><td class="small">${esc(r.source_title || '')}
+          <div class="small muted">${esc(r.locator || '')} · ${esc(r.rights || '')}/${esc(r.privacy || '')}${r.origin ? ' · ' + esc(r.origin) : ''}</div></td>
+          <td class="mono small">${esc(r.quote_hash || '—')}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="small muted">没有追溯数据。</div>`}
+    </div>
+
+    <div class="grid g2">
+      <div class="card">
+        <h2>参考文献 <span class="muted small" style="font-weight:400">${(m.references||[]).length} 篇</span></h2>
+        <div class="card-sub">GB/T 7714-2015 著录格式</div>
+        <ol style="margin:0; padding-left:20px; font-size:12.5px; line-height:1.8">${(m.references||[]).map(r => `<li>${esc(r.citation || '')} <span class="mono muted">${esc((r.evidence_ids||[]).join(' '))}</span></li>`).join('')}</ol>
+      </div>
+      <div class="card">
+        <h2>审计日志 <span class="muted small" style="font-weight:400">最近 ${d.audit.length} 条</span></h2>
+        <div class="card-sub">记录身份、动作、结果与被忽略的提权参数。</div>
+        ${d.audit.length ? `<div style="max-height:240px; overflow:auto"><table class="tbl"><thead><tr><th>时间</th><th>身份</th><th>动作</th><th>结果</th><th>备注</th></tr></thead><tbody>
+          ${d.audit.map(a => `<tr><td class="small muted nowrap">${fmtTime(a.ts)}</td><td class="small">${esc(a.identity)}</td><td class="small mono">${esc(a.action)}</td>
+            <td>${a.ok ? badge('ok','green') : badge('拒绝','red')}</td><td class="small muted">${esc((a.ignored_params||[]).length ? '忽略参数 ' + a.ignored_params.join(',') : (a.detail || ''))}</td></tr>`).join('')}
+        </tbody></table></div>` : `<div class="small muted">暂无 MCP 调用审计记录（审计在外部 MCP 客户端连接时写入）。</div>`}
+      </div>
+    </div>`;
+}
+
+/* ==========================================================================
+   Tab 6：设置（全局模型配置）
+   ========================================================================== */
+function tabSettings(){
+  const c = S.boot.config; const p = c.providers;
+  const modes = [['mock','离线演示（mock）','不联网、不花钱；全部用内置确定性占位生成器，用来走通流程与验收交互。'],
+    ['auto','自动（auto）','已配置凭据的参与方走真实接口，其余自动回退 mock，并在消息里标注 fallback 原因。'],
+    ['real','真实模型（real）','三方全部走真实接口；缺少配置时直接报错，不会静默降级。']];
+  return `
+    <div class="card">
+      <h2>运行模式</h2>
+      <div class="card-sub">默认模式保存在本机配置文件；新建项目时仍可单独选择。</div>
+      <div class="mode-cards">${modes.map(([k,t,d]) => `<div class="mode-card ${c.mode===k?'on':''}" id="mode-${k}" onclick="App.chooseMode('${k}')"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+      <input type="hidden" id="cfg-mode" value="${esc(c.mode)}">
+    </div>
+    <div class="card">
+      <h2>DeepSeek Harness <span class="muted small" style="font-weight:400">主笔 · 研究员 · 统稿编辑</span></h2>
+      <div class="card-sub">填写 API Key 后即可通过 OpenAI 兼容接口直连（无需安装 SDK）；已安装 deepseek-harness-sdk 时优先走 SDK。也可把 Base URL 指向任意兼容端点。</div>
+      <div class="grid g3">
+        <div class="field"><label>API Key ${p.deepseek.api_key.set ? badge('已配置 · ' + p.deepseek.api_key.hint,'green') : badge('未配置','')}</label>
+          <input class="input" type="password" id="cfg-ds-key" placeholder="${p.deepseek.api_key.set ? '留空保持不变' : 'sk-…'}"></div>
+        <div class="field"><label>Base URL</label><input class="input" id="cfg-ds-url" value="${esc(p.deepseek.base_url)}"></div>
+        <div class="field"><label>模型</label><input class="input" id="cfg-ds-model" value="${esc(p.deepseek.model)}"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>AnythingLLM · 本地模型 <span class="muted small" style="font-weight:400">本地知识官 · 保密章节执笔 · 独立审校</span></h2>
+      <div class="card-sub">调用 Developer API：<span class="mono">POST {base_url}/api/v1/workspace/{workspace}/chat</span>。保密章节只由它执笔，正文不出本机。</div>
+      <div class="grid g3">
+        <div class="field"><label>Base URL</label><input class="input" id="cfg-al-url" value="${esc(p.anythingllm.base_url)}"></div>
+        <div class="field"><label>Workspace slug</label><input class="input" id="cfg-al-ws" value="${esc(p.anythingllm.workspace)}"></div>
+        <div class="field"><label>API Key ${p.anythingllm.api_key.set ? badge('已配置 · ' + p.anythingllm.api_key.hint,'green') : badge('未配置','')}</label>
+          <input class="input" type="password" id="cfg-al-key" placeholder="${p.anythingllm.api_key.set ? '留空保持不变' : 'Developer API Key'}"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>WorkBuddy <span class="muted small" style="font-weight:400">主编台 · 项目经理 · 交付层</span></h2>
+      <div class="card-sub">通常由你在 WorkBuddy 里作为主编台驱动；无人值守时配置 Webhook 桥接地址。</div>
+      <div class="grid g2">
+        <div class="field"><label>Webhook URL ${p.workbuddy.configured ? badge('已配置','green') : badge('未配置（mock 下正常）','')}</label>
+          <input class="input" id="cfg-wb" value="${esc(p.workbuddy.webhook)}" placeholder="https://…"></div>
+        <div class="field"><label>AI 标识渠道模板</label>
+          <select class="input" id="cfg-label">${(S.boot.label_channels||['default']).map(x => `<option value="${x}" ${c.label_channel===x?'selected':''}>${({default:'通用 default',internal:'内部 internal',public_account:'公众号 public_account'})[x]||x}</option>`).join('')}</select>
+          <span class="hint">三种文案均为待法务确认的占位模板</span></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" onclick="App.saveConfig()">保存设置</button>
+      <span class="small muted">凭据只保存在本机 <span class="mono">${esc((S.boot.out_root||'output') + '/inkweave.config.json')}</span>，接口返回时脱敏；请勿把该文件提交到版本库。</span>
+    </div>`;
+}
+
+/* ==========================================================================
+   动作
+   ========================================================================== */
+const App = {
+  setTab(tab){
+    if(!S.pid) return;
+    if(S.tab === tab){ return; }
+    location.hash = `#/p/${S.pid}/${tab}`;
+  },
+  reload(){ if(S.pid) openProject(S.pid, S.tab); else renderHome(); },
+  async newProject(){
+    const topic = ($('#np-topic') && $('#np-topic').value || '').trim();
+    if(topic.length < 2) return toast('请填写写作主题（至少 2 个字）', 'bad');
+    const mode = $('#np-mode') ? $('#np-mode').value : 'mock';
+    const label_channel = $('#np-label') ? $('#np-label').value : 'default';
+    const use_demo = $('#np-demo') && $('#np-demo').checked;
+    const btn = $('#np-go'); if(btn){ btn.disabled = true; btn.textContent = '正在创建…'; }
+    try{
+      const r = await api('POST', '/api/projects', {topic, mode, label_channel, use_demo_sources: !!use_demo, imports: S.imports});
+      S.imports = []; S.cursor = 0; S.run = {run_id:r.run_id, project_id:r.project_id, status:'running', logs:[], log_total:0, progress:2, stage:0, mode:r.mode};
+      toast('项目已创建，流水线开始运行', 'ok');
+      if(location.hash === `#/p/${r.project_id}/overview`){ openProject(r.project_id, 'overview'); }
+      else location.hash = `#/p/${r.project_id}/overview`;
+    }catch(e){ toast(e.message, 'bad'); if(btn){ btn.disabled = false; btn.textContent = '开始写作'; } }
+  },
+  async pickFiles(ev){
+    const files = Array.from(ev.target.files || []);
+    S.imports = [];
+    for(const f of files){
+      if(f.size > 4*1024*1024){ toast(`文件过大（>4MB）：${f.name}`, 'bad'); continue; }
+      try{ S.imports.push({name:f.name, content: await f.text()}); }catch(e){ toast(`读取失败：${f.name}`, 'bad'); }
+    }
+    const box = $('#np-imports'); if(box) box.innerHTML = S.imports.length ? `已选 ${S.imports.length} 个文件：${S.imports.map(x=>esc(x.name)).join('、')}` : '';
+  },
+  async runProject(){
+    if(!S.pid) return;
+    try{
+      const r = await api('POST', `/api/projects/${S.pid}/run`, {});
+      S.cursor = 0; S.run = {run_id:r.run_id, project_id:r.project_id, status:'running', logs:[], log_total:0, progress:2, stage:0, mode:r.mode};
+      S.detail.run = S.run;
+      renderProject();
+      startPoll(S.pid, r.run_id);
+      toast('已开始运行流水线（同一项目追加新版本）', 'ok');
+    }catch(e){ toast(e.message, 'bad'); }
+  },
+  setSrcFilter(f){ S.srcFilter = f; rerenderTab(); },
+  srcQuery(v){ S.srcQuery = v; const el = $('#src-list'); if(el) el.innerHTML = srcRowsHTML(S.detail); },
+  toggleAddSource(){ S.addOpen = !S.addOpen; rerenderTab(); },
+  toggleImport(){ S.importOpen = !S.importOpen; rerenderTab(); },
+  async submitSource(){
+    const g = id => { const el = $('#'+id); return el ? el.value.trim() : ''; };
+    const card = {source_type:g('as-type'), title:g('as-title'), creator:g('as-creator'), year:g('as-year'),
+      publisher:g('as-publisher'), locator:g('as-locator'), rights:g('as-rights'), privacy:g('as-privacy'),
+      credibility:g('as-cred'), url:g('as-url'), summary:g('as-summary'), quote:g('as-quote'), tags:g('as-tags'),
+      ai_ingest: ($('#as-ai') && $('#as-ai').checked) ? 'yes' : 'no'};
+    if(card.privacy === 'red') card.ai_ingest = 'no';
+    try{
+      const r = await api('POST', `/api/projects/${S.pid}/sources`, {card});
+      toast(`已新增来源 ${r.added ? r.added.id : ''}`, 'ok');
+      S.addOpen = false;
+      await openProject(S.pid, 'sources');
+    }catch(e){ toast(e.message, 'bad'); }
+  },
+  async onImportFile(ev){
+    const f = (ev.target.files || [])[0]; if(!f) return;
+    try{
+      const text = await f.text();
+      const nameEl = $('#imp-name'); if(nameEl) nameEl.value = f.name;
+      const ta = $('#imp-text'); if(ta) ta.value = text;
+      toast(`已载入 ${f.name}（${text.length} 字符）`, 'ok');
+    }catch(e){ toast('读取文件失败', 'bad'); }
+  },
+  async submitImport(dry){
+    const nameEl = $('#imp-name'); const ta = $('#imp-text'); const out = $('#imp-result');
+    const filename = (nameEl && nameEl.value || 'sources.csv').trim();
+    const content = ta ? ta.value : '';
+    if(!content.trim()) return toast('请先选择文件或粘贴内容', 'bad');
+    try{
+      const r = await api('POST', `/api/projects/${S.pid}/import`, {filename, content, dry_run: !!dry});
+      if(r.dry_run){
+        out.innerHTML = `<div class="note">校验 ${r.rows} 行：可入库 ${r.ok.length} 行，无效 ${r.invalid.length} 行。
+          ${r.ok.map(x => `<div class="small" style="margin-top:4px">✔ 第 ${x.row} 行《${esc(x.title)}》 ${badge(x.privacy, x.privacy==='red'?'red':(x.privacy==='amber'?'amber':'green'))}${(x.warnings||[]).length ? ` <span class="muted">提示：${esc(x.warnings.join('；'))}</span>` : ''}</div>`).join('')}
+          ${r.invalid.map(x => `<div class="small" style="margin-top:4px; color:var(--bad)">✘ 第 ${x.row} 行《${esc(x.title)}》：${esc(x.errors.join('；'))}</div>`).join('')}</div>`;
+      }else{
+        toast(`导入完成：新增 ${r.added.length} 张，重复 ${r.duplicates.length} 张，无效 ${r.invalid.length} 行`, r.invalid.length ? 'bad' : 'ok');
+        S.importOpen = false;
+        await openProject(S.pid, 'sources');
+      }
+    }catch(e){ out.innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; }
+  },
+  async declass(id, action){
+    const by = ($('#dc-by-'+id) && $('#dc-by-'+id).value || '').trim();
+    const reason = ($('#dc-reason-'+id) && $('#dc-reason-'+id).value || '').trim();
+    if(!by) return toast('请填写审批人 / 操作人', 'bad');
+    try{
+      await api('POST', `/api/projects/${S.pid}/declass/${encodeURIComponent(id)}/${action}`, {by, reason});
+      toast(action === 'approve' ? `已批准 ${id}（云端仅可见白名单 brief）` : `${id} 已撤销`, 'ok');
+      await openProject(S.pid, S.tab);
+    }catch(e){ toast(e.message, 'bad'); }
+  },
+  toggleEdit(){ S.editing = !S.editing; rerenderTab(); },
+  async saveFinal(){
+    const content = $('#final-text') ? $('#final-text').value : '';
+    const note = $('#final-note') ? $('#final-note').value.trim() : '';
+    const by = $('#final-by') ? $('#final-by').value.trim() : 'human:editor';
+    if(!content.trim()) return toast('终稿内容不能为空', 'bad');
+    try{
+      const r = await api('POST', `/api/projects/${S.pid}/final`, {content, note, by});
+      S.editing = false;
+      toast(`已保存为终稿 v${r.version}（${r.words} 字）`, 'ok');
+      await openProject(S.pid, S.tab);
+    }catch(e){ toast(e.message, 'bad'); }
+  },
+  async viewArtifact(ref){
+    try{
+      const a = await api('GET', `/api/projects/${S.pid}/artifact?ref=${encodeURIComponent(ref)}`);
+      const content = String(a.content || '');
+      const shown = content.length > 40000 ? content.slice(0, 40000) + '\n\n…（已截断，仅显示前 40000 字符）' : content;
+      $('#modal-root').innerHTML = `<div class="modal-mask" onclick="if(event.target===this) App.closeModal()">
+        <div class="modal"><header><b class="mono">${esc(a.ref)}</b><span class="small muted">${esc(a.author)} · ${a.privacy}</span>
+          <button class="btn sm" onclick="App.closeModal()">关闭</button></header>
+          <pre>${esc(shown)}</pre></div></div>`;
+    }catch(e){ toast(e.message, 'bad'); }
+  },
+  closeModal(){ $('#modal-root').innerHTML = ''; },
+  chooseMode(m){ $('#cfg-mode').value = m; ['mock','auto','real'].forEach(k => { const el = $('#mode-'+k); if(el) el.classList.toggle('on', k===m); }); },
+  async saveConfig(){
+    const g = id => { const el = $('#'+id); return el ? el.value.trim() : ''; };
+    const body = {mode: g('cfg-mode') || S.boot.config.mode, label_channel: g('cfg-label') || 'default',
+      providers: {
+        deepseek: {api_key: g('cfg-ds-key'), base_url: g('cfg-ds-url'), model: g('cfg-ds-model')},
+        anythingllm: {api_key: g('cfg-al-key'), base_url: g('cfg-al-url'), workspace: g('cfg-al-ws')},
+        workbuddy: {webhook: g('cfg-wb')},
+      }};
+    try{
+      const r = await api('PUT', '/api/config', body);
+      S.boot.config = r.config;
+      toast('设置已保存', 'ok');
+      renderTopbar();
+      if(S.pid) await openProject(S.pid, S.tab); else renderHome();
+    }catch(e){ toast(e.message, 'bad'); }
+  }
+};
+window.App = App;
+
+window.addEventListener('hashchange', route);
+window.addEventListener('keydown', e => { if(e.key === 'Escape') App.closeModal(); });
+(async function boot(){
+  try{ await refreshBoot(); }catch(e){ $('#view').innerHTML = `<div class="alert bad">无法连接本地服务：${esc(e.message)}</div>`; return; }
+  if(!location.hash) location.hash = '#/home';
+  route();
+})();
+</script>
+</body>
+</html>
