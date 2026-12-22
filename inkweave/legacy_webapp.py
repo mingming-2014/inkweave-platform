@@ -569,7 +569,15 @@ def make_handler(state: AppState):
             p = WEB_DIR / "index.html"
             if not p.exists():
                 raise AppError(500, "前端资源缺失：inkweave/web/index.html")
-            self._send(200, p.read_bytes(), "text/html; charset=utf-8")
+            html = p.read_text(encoding="utf-8")
+            # 页面脚本不会自行拉取 /public-config.js，须在 SDK 加载前注入云公开配置，
+            # 否则 IWCloud.available() 恒为 false（「云服务未连接」）。
+            html = html.replace(
+                '<script src="/assets/wb-cloud-sdk.global.js"></script>',
+                '<script src="/public-config.js"></script>\n<script src="/assets/wb-cloud-sdk.global.js"></script>',
+                1,
+            )
+            self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
 
         def _asset(self, rel: str) -> None:
             """静态资源：inkweave/cloud/* 与 inkweave/web/*（只允许这两层目录内文件）。"""
