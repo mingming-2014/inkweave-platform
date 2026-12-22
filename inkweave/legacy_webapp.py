@@ -626,7 +626,7 @@ def make_handler(state: AppState):
                         "default_topic": DEFAULT_TOPIC, "modes": MODES, "label_channels": LABEL_CHANNELS,
                         "current_run": state.run_view(run, after=10 ** 9) if run else None,
                         "example_sources": (REPO_ROOT / "examples" / "sources_demo.csv").exists(),
-                        "cloud": self.cloud_config is not None,
+                        "cloud": state.cloud_config is not None,
                     })
                 parts = [unquote(x) for x in path.split("/") if x]
                 if len(parts) >= 2 and parts[0] == "api" and parts[1] == "runs" and len(parts) == 3:
